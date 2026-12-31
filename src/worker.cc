@@ -16,6 +16,7 @@
 #include "cancel.h"
 #include "io_pool.h"
 #include "notes.h"
+#include "program_buffer.h"
 #include "protocol.h"
 #include "request_log.h"
 #include "run_stats.h"
@@ -42,8 +43,14 @@ void CheckMulti(CURLMcode code, const std::string& action) {
 // Throws Error if the payload doesn't fit. A source that asks for the
 // impossible would overwrite other memory.
 void CheckSize(const Task& task, const SlotBuffer& buffer) {
-  const size_t space =
-      task.direction == Direction::kNone ? 0 : buffer.capacity();
+  size_t space = 0;
+  if (task.direction != Direction::kNone) {
+    // A buffer of the task's own can't hold more either: the slot's must be
+    // able to take its place.
+    space = task.buffer != nullptr
+                ? std::min(task.buffer->size(), buffer.size())
+                : buffer.capacity();
+  }
   if (task.size > space) {
     throw Error(
         StrFormat("%s of %zu bytes doesn't fit into the buffer of %zu bytes",
@@ -76,7 +83,7 @@ void Worker::PrepareSlots() {
     if (config_.interrupt != nullptr && *config_.interrupt) {
       throw Interrupted();
     }
-    PrepareSlot(*slot, /*needs_buffer=*/true);
+    PrepareSlot(*slot, config_.allocates_buffers);
   }
 }
 
@@ -248,6 +255,7 @@ void Worker::WaitForIoThreads() noexcept {
 void Worker::GiveUpTasks() noexcept {
   for (const auto& slot : slots_) {
     Enter(*slot, SlotState::kIdle);
+    config_.run->Contain([&] { slot->buffer.EndTask(); });
     config_.run->Contain([&] { slot->buffer.RetireIfExposed(); });
     if (slot->is_unclear) {
       config_.run->Contain([&] { source_->Abandoned(slot->task); });
@@ -278,6 +286,7 @@ void Worker::Begin(Slot& slot) {
     return;
   }
   CheckSize(slot.task, slot.buffer);
+  slot.buffer.StartTask(slot.task);
   if (source_->NeedsFill(slot.task)) {
     Submit(slot, IoOperation::kFill);
   } else {
@@ -309,10 +318,10 @@ void Worker::RunIo(Slot& slot, IoOperation operation,
   config_.run->Contain([&] {
     switch (operation) {
       case IoOperation::kFill:
-        source_->Fill(slot.task, slot.buffer.data(), control);
+        source_->Fill(slot.task, slot.memory(), control);
         break;
       case IoOperation::kDrain:
-        source_->Drain(slot.task, slot.buffer.data(), control);
+        source_->Drain(slot.task, slot.memory(), control);
         bytes_done_ += slot.task.size;
         break;
     }
@@ -385,7 +394,7 @@ Worker::Outcome Worker::TakeAnswer(const FinishedRequest& finished) {
   }
   if (outcome.problem.empty()) {
     // The server says that it is done, and all of the data is there.
-    slot.buffer.EndExposure();
+    slot.buffer.EndExposure(task);
     slot.is_unclear = false;
   } else {
     // After a 2xx, the server did act, but the data or the proof is incomplete.
@@ -401,7 +410,10 @@ void Worker::HandleOutcome(Slot& slot, const Outcome& outcome) {
     HandleFailure(slot, outcome);
     return;
   }
-  switch (source_->Finish(slot.task, outcome.response, slot.buffer.data())) {
+  // First, because the source may give a buffer of its own to another task as
+  // soon as it hears of the end.
+  slot.buffer.EndTask();
+  switch (source_->Finish(slot.task, outcome.response, slot.memory())) {
     case FinishAction::kDrain:
       Submit(slot, IoOperation::kDrain);
       break;
@@ -418,6 +430,12 @@ void Worker::HandleFailure(Slot& slot, const Outcome& outcome) {
       IsRetryable(slot.task.request, outcome.response)) {
     Retry(slot, outcome.problem);
     return;
+  }
+  // Before the source hears of the end, as in HandleOutcome().
+  try {
+    slot.buffer.EndTask();
+  } catch (const Error& e) {
+    throw Error(outcome.problem + ". " + e.what());
   }
   if (!source_->Tolerate(slot.task, outcome.response, outcome.problem)) {
     throw Error(outcome.problem);

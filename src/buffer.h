@@ -55,6 +55,9 @@ class Mapping {
 //   next one, and the system the same address to the next buffer. Then the old
 //   token would be valid again, for somebody else's data. So the addresses stay
 //   reserved.
+//
+// If somebody still needs what is in such a buffer, EndAccess() comes first and
+// Retire() later.
 class TransferBuffer {
  public:
   // Without `rdma`, the buffer is only for HTTP. Otherwise it registers the
@@ -71,6 +74,8 @@ class TransferBuffer {
 
   char* data() const { return memory_.data(); }
   bool HasHugePages() const { return memory_.HasHugePages(); }
+  // Returns true if servers can get a token for it.
+  bool IsRegistered() const { return registration_ != nullptr; }
   // Returns the token for the first `size` bytes, to be reached through the NIC
   // with this index. Only for a buffer that is registered. Throws Error if so
   // many aren't.
@@ -78,12 +83,23 @@ class TransferBuffer {
     return registration_->Token(/*offset=*/0, size, nic_index);
   }
 
+  // Ends the registration but keeps the memory, which nobody can register
+  // again. Such a buffer has to end with Retire(), because its addresses must
+  // not come back. Throws Error if the NIC didn't confirm the end. Then the
+  // buffer stays registered, and a server may still use it.
+  void EndAccess();
+
   // Ends a buffer that a server may still use. It must not be null. Throws
   // Error if a late access can't be ruled out. The buffer then stays as it is
   // until the program ends.
   static void Retire(std::unique_ptr<TransferBuffer> buffer);
+  // Does the same for an owner that can't act on a failure, and tells nobody.
+  static void RetireOrKeep(std::unique_ptr<TransferBuffer> buffer) noexcept;
 
  private:
+  // Ends the registration and gives the memory back, but not its addresses.
+  // Throws Error if one of them isn't possible.
+  void EndForGood();
   // Keeps the buffer until the program ends, with whatever is left of its
   // registration.
   static void Abandon(std::unique_ptr<TransferBuffer> buffer) noexcept;

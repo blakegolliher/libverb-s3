@@ -21,6 +21,7 @@
 
 #include "cancel.h"
 #include "io_pool.h"
+#include "program_buffer.h"
 #include "protocol.h"
 #include "rdma.h"
 #include "run_state.h"
@@ -41,6 +42,8 @@ struct WorkerConfig {
   Rdma* rdma = nullptr;
   RunState* run = nullptr;  // Needed.
   size_t buffer_size = 0;
+  // False if a slot gets its buffer only when a task needs it.
+  bool allocates_buffers = true;
   // The S3Request::patience_seconds of a request that moves data by RDMA.
   int rdma_patience_seconds = 0;
   // Returns how many seconds to wait after so many failed attempts.
@@ -132,6 +135,12 @@ class Worker {
     SlotBuffer buffer;
     Task task;
     SlotState state = SlotState::kIdle;
+
+    // Returns the memory of the task as its source sees it: the task's own
+    // buffer, or that of the slot.
+    char* memory() const {
+      return task.buffer != nullptr ? task.buffer->data() : buffer.data();
+    }
     // How many attempts of the request have failed.
     int failures = 0;
     // True if no attempt succeeded, but after one of them the server may have

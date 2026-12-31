@@ -31,6 +31,11 @@ namespace verb_s3 {
 // How an engine works, whatever the work is.
 struct EngineConfig {
   BufferPlan buffer_plan;
+  // False for work whose tasks have buffers of their own (Task::buffer). Then
+  // a slot gets its buffer only when a task needs it, which such a task does
+  // after a request by RDMA that failed. So less memory is in use, but there
+  // may be none when it is needed.
+  bool allocates_all_buffers = true;
   // Returns how many seconds to wait after so many failed attempts.
   double (*retry_delay)(int failures) = RetryDelay;
   // Once it is true, the setup and every run end early with Interrupted. Null
@@ -46,10 +51,10 @@ struct EngineConfig {
 // Only one thread at a time may call the functions.
 class Engine {
  public:
-  // Allocates all buffers of the plan. If there is an `rdma`, also registers
-  // them. Without one, the engine can only use TCP. `*s3` and `*rdma` must
-  // outlive the engine. Throws Error, or Interrupted if `config.interrupt` is
-  // set.
+  // Allocates all buffers of the plan, unless `config` says otherwise. If
+  // there is an `rdma`, also registers them. Without one, the engine can only
+  // use TCP. `*s3` and `*rdma` must outlive the engine. Throws Error, or
+  // Interrupted if `config.interrupt` is set.
   Engine(const S3Config* s3, const EngineConfig& config, Rdma* rdma);
   Engine(const Engine&) = delete;
   Engine& operator=(const Engine&) = delete;

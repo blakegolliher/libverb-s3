@@ -39,6 +39,7 @@ add_library(verb-s3 STATIC
   src/nic.cc
   src/numa.cc
   src/plan.cc
+  src/program_buffer.cc
   src/protocol.cc
   src/range.cc
   src/rdma.cc
@@ -71,8 +72,8 @@ enable_testing()
 # Every header must compile alone. The second list is what needs no connection: the planning, the settings and RDMA. It
 # has to do without libcurl, so that those can be tested, and read, without the network.
 file(GLOB HEADERS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/*.h)
-set(HEADERS_WITHOUT_CURL buffer endpoint file listing memory_limits nic numa plan protocol rdma route run_stats s3_config
-  s3_url session signing util xml)
+set(HEADERS_WITHOUT_CURL buffer endpoint file listing memory_limits nic numa plan program_buffer protocol rdma route
+  run_stats s3_config s3_url session signing util xml)
 foreach(name ${HEADERS_WITHOUT_CURL})
   if(NOT EXISTS ${CMAKE_SOURCE_DIR}/src/${name}.h)
     message(FATAL_ERROR "HEADERS_WITHOUT_CURL names ${name}, but there is no src/${name}.h.")
@@ -108,6 +109,7 @@ set(TESTS
   file_test
   memory_limits_test
   plan_test
+  program_buffer_test
   protocol_test
   range_test
   rdma_test

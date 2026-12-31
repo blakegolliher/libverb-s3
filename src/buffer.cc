@@ -83,13 +83,30 @@ TransferBuffer::TransferBuffer(size_t size, Rdma* rdma) : memory_(size) {
   }
 }
 
+void TransferBuffer::EndAccess() {
+  if (registration_) {
+    registration_->Revoke();
+  }
+  registration_.reset();
+}
+
+void TransferBuffer::EndForGood() {
+  EndAccess();
+  memory_.ReserveAddresses();
+}
+
+void TransferBuffer::RetireOrKeep(
+    std::unique_ptr<TransferBuffer> buffer) noexcept {
+  try {
+    buffer->EndForGood();
+  } catch (...) {
+    Abandon(std::move(buffer));
+  }
+}
+
 void TransferBuffer::Retire(std::unique_ptr<TransferBuffer> buffer) {
   try {
-    if (buffer->registration_) {
-      buffer->registration_->Revoke();
-    }
-    buffer->registration_.reset();
-    buffer->memory_.ReserveAddresses();
+    buffer->EndForGood();
   } catch (...) {
     Abandon(std::move(buffer));
     throw;

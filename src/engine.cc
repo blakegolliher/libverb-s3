@@ -106,6 +106,7 @@ Engine::Engine(const S3Config* s3, const EngineConfig& config, Rdma* rdma)
   worker_config.rdma = rdma_;
   worker_config.run = &run_;
   worker_config.buffer_size = plan.BufferSize();
+  worker_config.allocates_buffers = config_.allocates_all_buffers;
   worker_config.rdma_patience_seconds = RdmaPatienceSeconds(plan);
   worker_config.retry_delay = config_.retry_delay;
   worker_config.interrupt = config_.interrupt;

@@ -23,12 +23,18 @@ interface that stays the same yet**:
 | Proof of arrival | `src/arrival.h`, `src/buffer.h`, `src/slot_buffer.h` | Notices data that never arrived, and keeps the buffer of a failed request away from the next one |
 | S3 over HTTP | `src/s3_config.h`, `src/s3_connection.h`, `src/signing.h`, `src/answer.h` | Signs and sends requests with libcurl, and decides what an answer proves |
 | Engine | `src/session.h`, `src/plan.h`, `src/engine.h`, `src/source.h` | Runs many requests at a time on several threads, with retries and an early end |
+| Buffers of the program | `src/program_buffer.h` | Lets a program keep the memory that a request moves its data to or from |
 | S3 operations | `src/s3_operations.h`, `src/multipart.h`, `src/range.h` | Lists, asks about and deletes objects, and starts and completes multipart uploads |
 
 A program fills in `SessionSettings` and creates a `Session`, which chooses the NICs and opens them. It asks the
 session for a `BufferPlan`, creates an `Engine` with it, and gives the engine a `Source`. The source hands out the
 requests one by one, and learns what became of each. `tests/session_test.cc` does all of that in
 `EngineOfASessionMovesAllDataByRdma`.
+
+The payload of a request lies in a buffer of the engine, and the source copies it there or from there. A task can name
+a `ProgramBuffer` instead, which the program creates and keeps. Then the server reads or writes that memory itself, and
+nothing is copied: a download is where the program wants it, for as long as it keeps the buffer.
+`tests/program_buffer_test.cc` shows that, and what happens to such a buffer after a failed request.
 
 The library prints nothing and installs no signal handlers. It tells the program what it has to say through `Notes`
 (`src/notes.h`) and how far a run is through `RunProgress` (`src/run_progress.h`), and it ends its work early for the
@@ -122,8 +128,9 @@ This repository has none of its own yet.
 ## Limits
 
 - InfiniBand and IPv6 don't work, only RoCE v2 with IPv4. Only x86_64 is tested, arm64 is not.
-- A program can't keep a buffer, or bring its own: the engine owns all of them, and a source copies into and out of
-  them. No GPU memory.
+- A program can keep buffers, but the library has to make them: memory from elsewhere can't be registered. A request
+  uses one buffer from its start, so an object that moves in several requests ends up in several buffers. No GPU
+  memory.
 - Memory that a server could still access stays reserved until the process ends. A process that calls `fork()` while
   an engine exists is not supported.
 - Errors are C++ exceptions with a text for a person. There are no codes that a program could tell apart.

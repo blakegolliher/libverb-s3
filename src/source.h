@@ -10,6 +10,7 @@
 #include <string>
 
 #include "cancel.h"
+#include "program_buffer.h"
 #include "s3_connection.h"
 #include "s3_message.h"
 
@@ -22,6 +23,10 @@ struct Task {
   Direction direction = Direction::kNone;
   // Bytes of the payload. Also 0 for an empty object.
   size_t size = 0;
+  // The memory of the payload, if that isn't a buffer of the engine. It needs
+  // at least `size` bytes, and no other task may have it at the same time.
+  // Source::Next() sets it.
+  ProgramBuffer* buffer = nullptr;
   // Where the payload starts in the object.
   uint64_t offset = 0;
   // Which file or object this is a part of. Only the source knows what the
@@ -76,15 +81,23 @@ class Source {
   Source& operator=(const Source&) = delete;
   virtual ~Source() = default;
 
-  // Returns false if no task has a payload. Such work can be done even if
-  // memory is short, and `buffer` may be null everywhere.
+  // Returns false if no task needs a buffer of the engine: none has a payload,
+  // or each has a buffer of its own. Such work can be done even if memory is
+  // short. `buffer` may be null in Next() then, and everywhere for a task
+  // without a buffer of its own.
   virtual bool UsesBuffers() const { return true; }
 
   // In all of these, `buffer` is the memory of the task. It is aligned to
   // kDiskBlock, also at its end, so a source may use it up to the end of the
   // last block that the task touches. Direct I/O needs that.
+  //
+  // For a task with a buffer of its own (Task::buffer) it is that memory,
+  // except in Next(), which comes before the choice. The engine is done with
+  // such a buffer when it calls Finish(), Tolerate() or Abandoned(), so another
+  // task can have the buffer from then on.
 
   // Fills in the next task. Returns false if there is nothing left to do.
+  // `buffer` is the one of the engine.
   virtual bool Next(Task& task, char* buffer) = 0;
 
   // Returns true if the task needs Fill() before its request.
