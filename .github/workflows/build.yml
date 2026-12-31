@@ -1,0 +1,67 @@
+name: build
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+# The default would be a shell without `pipefail`. There, a pipe hides that its first command failed.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: >
+          sudo apt-get update && sudo apt-get install -y
+          g++ cmake libcurl4-openssl-dev libssl-dev libibverbs-dev
+      - run: cmake -S . -B build -DCMAKE_COMPILE_WARNING_AS_ERROR=ON && cmake --build build -j"$(nproc)"
+      # With --no-tests, an empty list of tests is a failure.
+      - run: ctest --test-dir build --no-tests=error --output-on-failure -j"$(nproc)" | tee ctest.log
+      # Not every system lets a normal user do what this test does, and then ctest shows a part of it as skipped. Root
+      # can always do it, and here a skipped part is a failure. No other test may skip anything.
+      - run: sudo build/memory_limits_test
+      - run: "! grep '\\*\\*\\*Skipped' ctest.log | grep -v ' memory_limits_test '"
+
+  style:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: >
+          sudo apt-get update && sudo apt-get install -y
+          g++ cmake libcurl4-openssl-dev libssl-dev libibverbs-dev python3-venv
+      - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -r scripts/requirements.txt
+      - run: echo /tmp/venv/bin >> "$GITHUB_PATH"
+      - run: scripts/format.sh --check
+      - run: cmake -S . -B build && scripts/lint.sh build
+
+  # These find mistakes with threads, buffers and callbacks that the tests alone don't notice. The compiler can't check
+  # addresses and threads in the same program.
+  sanitizers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: ["address,undefined", "thread"]
+    env:
+      TSAN_OPTIONS: suppressions=${{ github.workspace }}/tests/tsan.supp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: >
+          sudo apt-get update && sudo apt-get install -y
+          g++ cmake libcurl4-openssl-dev libssl-dev libibverbs-dev
+      - run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-O1 -g -fno-omit-frame-pointer
+          -fno-sanitize-recover=all -fsanitize=${{ matrix.sanitizer }}"
+          && cmake --build build -j"$(nproc)"
+      # The thread checks of GCC 13 can't handle as much address randomization as newer kernels do. So setarch turns
+      # it off.
+      - run: setarch -R ctest --test-dir build --no-tests=error --output-on-failure -j"$(nproc)"
