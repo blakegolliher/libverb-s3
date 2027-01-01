@@ -120,8 +120,8 @@ ctest --test-dir build --output-on-failure -j8   # needs no NIC and no bucket
 ```
 
 The tests run against a store and NICs that are part of the tests. They say nothing about how real NICs behave. Tests
-on real hardware are those of verb-s3, which is built on this library: `faults_test`, `revoked_test` and `soak_test`
-there. This repository has none of its own yet.
+on real hardware are those of verb-s3, which is built on this library: `buffers_test`, which is about the buffers that
+a program keeps, `faults_test`, `revoked_test` and `soak_test` there. This repository has none of its own yet.
 
 `CONTRIBUTING.md` describes how the code is organized, formatted and checked.
 
