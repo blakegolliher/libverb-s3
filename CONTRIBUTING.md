@@ -7,6 +7,7 @@
 | `src/` | The library. The first comment in each header says what the file is for. |
 | `tests/*_test.cc` | Tests of single parts. |
 | `tests/support/` | What these tests share, such as the stand-ins for the NIC and the store. |
+| `tests/outside_project/` | A project that has the library as a subdirectory. One of the tests builds it. |
 | `scripts/` | Tools for the work on the code: they format and check. |
 
 A program describes its work as a `Source`, which the `Engine` gives to its workers. A worker has several slots. Each

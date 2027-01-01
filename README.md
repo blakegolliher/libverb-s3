@@ -125,6 +125,27 @@ This repository has none of its own yet.
 
 `CONTRIBUTING.md` describes how the code is organized, formatted and checked.
 
+## Use it in another CMake project
+
+Have this repository as a directory of yours, for example as a git submodule, and link the target `libverb-s3`:
+
+```cmake
+add_subdirectory(libverb-s3)
+target_link_libraries(my_program PRIVATE libverb-s3)
+```
+
+- Your project decides about the build type and the flags of the compiler. For a part of a shared library, set
+  `CMAKE_POSITION_INDEPENDENT_CODE` before `add_subdirectory`.
+- If your project has the targets `CURL::libcurl` and `OpenSSL::Crypto` by then, the library uses these. Otherwise it
+  looks for the installed packages.
+- The names of all targets start with `libverb-s3`.
+- The tests are built only if `LIBVERB_S3_BUILD_TESTS` is on. Then there is also `libverb-s3-test-support`, with the
+  stand-ins for the store and the NIC and a small test framework with its `main()`, for tests of your own.
+  `libverb-s3-failures` makes calls to the system and to libcurl fail. With a static libcurl, turn
+  `LIBVERB_S3_BUILD_FAILURE_TESTS` off, which leaves out that target and the test that needs it.
+
+`tests/outside_project/` is a small project that does this.
+
 ## Limits
 
 - InfiniBand and IPv6 don't work, only RoCE v2 with IPv4. Only x86_64 is tested, arm64 is not.
