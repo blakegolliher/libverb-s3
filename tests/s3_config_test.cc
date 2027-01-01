@@ -136,8 +136,10 @@ TEST(NearestEndpointWins) {
     EXPECT_EQ(LoadWithoutOptions(option).paths.front().endpoint.host, host);
   };
   EXPECT_ERROR(LoadWithoutOptions(""),
-               "as endpoint_url of profile default in " +
-                   home.directory().PathOf(".aws/config"));
+               "no S3 endpoint: none was given, none is in AWS_ENDPOINT_URL, "
+               "and profile default in " +
+                   home.directory().PathOf(".aws/config") +
+                   " has no endpoint_url");
   WriteSettings(home, "[default]\nendpoint_url = http://127.0.0.4\n");
   expect_host("", "127.0.0.4");
   home.Set("AWS_ENDPOINT_URL", "http://127.0.0.3");

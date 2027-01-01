@@ -143,9 +143,9 @@ S3Config LoadS3Config(const std::string& endpoints,
        Environment("AWS_ENDPOINT_URL"), ValueOf(settings, "endpoint_url")});
   if (urls.empty()) {
     throw Error(
-        "no S3 endpoint. Name one directly, in AWS_ENDPOINT_URL or "
-        "as endpoint_url of profile " +
-        profile + " in " + settings_file);
+        "no S3 endpoint: none was given, none is in AWS_ENDPOINT_URL, and "
+        "profile " +
+        profile + " in " + settings_file + " has no endpoint_url");
   }
   config.paths = FindPaths(urls);
 
