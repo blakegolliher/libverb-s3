@@ -8,10 +8,10 @@ You don't need CUDA or a GPU. The library works directly on `libibverbs` and `li
 
 ## Status
 
-This is an early version. The code is the one that verb-s3 is built on, and it comes with its tests. But it has **no
+This is an early version. The command-line tool verb-s3 is built on it, and has it as a git submodule. But it has **no
 interface that stays the same yet**:
 
-- What a program uses today are the C++ classes that verb-s3 is built on. They can change with every commit.
+- What a program uses today are the C++ classes that verb-s3 uses, too. They can change with every commit.
 - Nothing gets installed. The build makes a static library, `libverb-s3.a`, and the tests.
 - A C interface for other languages is the next step. It isn't here yet.
 
@@ -120,8 +120,8 @@ ctest --test-dir build --output-on-failure -j8   # needs no NIC and no bucket
 ```
 
 The tests run against a store and NICs that are part of the tests. They say nothing about how real NICs behave. Tests
-on real hardware are those of verb-s3, which has the same code: `faults_test`, `revoked_test` and `soak_test` there.
-This repository has none of its own yet.
+on real hardware are those of verb-s3, which is built on this library: `faults_test`, `revoked_test` and `soak_test`
+there. This repository has none of its own yet.
 
 `CONTRIBUTING.md` describes how the code is organized, formatted and checked.
 
@@ -161,7 +161,7 @@ target_link_libraries(my_program PRIVATE libverb-s3)
 
 Copyright (C) 2026 Blake Golliher ([blakegolliher](https://github.com/blakegolliher)).
 Licensed under the [BSD 3-Clause License](LICENSE), so that programs with any license can use it. The command-line
-tool verb-s3 has its own license.
+tool verb-s3 has the same license.
 
 A program that uses the library also needs libcurl and OpenSSL, which have their own licenses.
 
